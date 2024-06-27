@@ -14,6 +14,7 @@ These are needed to access and use the **drainagemaps-docintel** (document intel
 
 `get_data_from_maps.ipynb` can be used to explore a subset of the maps and extract information from text.
 `create_complete_dataset.ipynb` can be used to generate a complete dataset.
+`lines_in_image.ipynb` can be used to remove noise in images and make make lines clearer.
 
 ## Extracted information
 The following information is extracted from images of maps and path names:
