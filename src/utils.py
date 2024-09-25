@@ -172,7 +172,9 @@ def create_shapefile(df, filename):
     geometry = [Point(xy) for xy in zip(data["x_coord"], data["y_coord"])]
     gdf = gpd.GeoDataFrame(data, geometry=geometry)
 
-    gdf.to_file(f"../shapefiles/{filename}.shp")
+    output_path = os.path.join("../","shapefiles", f"{filename}.shp")
+    gdf.to_file(output_path)
+    
 
 
 def extract_geospatial_data(df, tiff, filename):
