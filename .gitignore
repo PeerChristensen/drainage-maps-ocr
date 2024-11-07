@@ -3,3 +3,14 @@
 data/
 *.csv
 .ipynb_checkpoints/
+.Rproj.user
+
+
+
+*.cpg
+*.dbf
+*.prj
+*.shp
+*.shx
+*.tif
+*.ghx
