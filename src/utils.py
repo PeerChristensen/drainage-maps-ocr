@@ -3,6 +3,7 @@ import os
 
 from azure.core.credentials import AzureKeyCredential
 from azure.ai.formrecognizer import DocumentAnalysisClient
+from azure.storage.blob import BlobServiceClient
 
 import pandas as pd
 
@@ -12,6 +13,73 @@ from shapely.geometry import Point
 import cv2
 from PIL import Image
 import numpy as np
+
+
+# get_files function ----------------------------------------------------------
+
+# function to get tiff image from blob storage
+
+def list_imagefiles_in_blob():
+    
+    """
+    Lists all image files in a specified Azure Blob Storage container.
+
+    This function lists all image files in the specified Azure Blob Storage container.
+
+    Args:
+        container_name (str): The name of the Azure Blob Storage container.
+        blob_service_client (azure.storage.blob.BlobServiceClient): The Azure Blob Service client.
+
+    Returns:
+        list: A list of image files in the specified container.
+    """
+
+    connection_string = os.environ["BLOB_CONNECTION_STRING"]
+    blob_service_client = BlobServiceClient.from_connection_string(connection_string)
+    container_name = "draenkort"
+    
+    
+    files = []
+    container_client = blob_service_client.get_container_client(container_name)
+    blob_list = container_client.list_blobs()
+    for blob in blob_list:
+        if blob.name.endswith(".tiff") or blob.name.endswith(".tif"):
+            files.append(blob.name)
+    return files
+    
+    
+# fundtion to download each file in blob container
+
+def download_imagefile_from_blob(file):
+    
+    """
+    Downloads an image file from Azure Blob Storage.
+
+    This function downloads an image file from Azure Blob Storage to the local file system.
+
+    Args:
+        container_name (str): The name of the Azure Blob Storage container.
+        blob_service_client (azure.storage.blob.BlobServiceClient): The Azure Blob Service client.
+        file (str): The name of the file to be downloaded.
+
+    Returns:
+        str: The local file path where the image file was saved.
+    """
+
+    connection_string = os.environ["BLOB_CONNECTION_STRING"]
+    blob_service_client = BlobServiceClient.from_connection_string(connection_string)
+    container_name = "draenkort"
+    
+    local_path = os.path.join("../", file)
+    blob_client = blob_service_client.get_blob_client(container=container_name, blob=file)
+    
+    with open(local_path, "wb") as f:
+        download_stream = blob_client.download_blob()
+        f.write(download_stream.readall())
+
+
+    
+    
 
 
 # OCR functions ---------------------------------------------------------------
@@ -123,6 +191,7 @@ def regex_filter(df):
     df = df[df["line_content"].str.contains(r"\d{3,}")]
 
     df = df[~df["line_content"].str.contains(r"[a-zA-Z].*[a-zA-Z]")]
+    
 
     return df
  

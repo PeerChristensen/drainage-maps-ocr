@@ -1,0 +1,6 @@
+name: drainage_maps
+dependencies:
+  - pip
+  - pip:
+      -r requirements.txt
+      
