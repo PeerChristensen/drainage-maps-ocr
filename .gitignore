@@ -14,3 +14,5 @@ data/
 *.shx
 *.tif
 *.ghx
+
+*old_images

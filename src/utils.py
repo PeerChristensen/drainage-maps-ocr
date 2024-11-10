@@ -1,19 +1,20 @@
-
 import os
+import re
+
+import cv2
+import numpy as np
+import pandas as pd
+import geopandas as gpd
+import rasterio as rio
+from PIL import Image
+from shapely.geometry import Point
+from tqdm import tqdm
 
 from azure.core.credentials import AzureKeyCredential
 from azure.ai.formrecognizer import DocumentAnalysisClient
 from azure.storage.blob import BlobServiceClient
 
-import pandas as pd
-
-import geopandas as gpd
-from shapely.geometry import Point
-
-import cv2
-from PIL import Image
-import numpy as np
-
+import config as cfg
 
 # get_files function ----------------------------------------------------------
 
@@ -36,7 +37,7 @@ def list_imagefiles_in_blob():
 
     connection_string = os.environ["BLOB_CONNECTION_STRING"]
     blob_service_client = BlobServiceClient.from_connection_string(connection_string)
-    container_name = "draenkort"
+    container_name = cfg.blob_container_name
     
     
     files = []
@@ -50,7 +51,7 @@ def list_imagefiles_in_blob():
     
 # fundtion to download each file in blob container
 
-def download_imagefile_from_blob(file):
+def download_imagefile_from_blob(files):
     
     """
     Downloads an image file from Azure Blob Storage.
@@ -68,18 +69,14 @@ def download_imagefile_from_blob(file):
 
     connection_string = os.environ["BLOB_CONNECTION_STRING"]
     blob_service_client = BlobServiceClient.from_connection_string(connection_string)
-    container_name = "draenkort"
-    
-    local_path = os.path.join("../", file)
-    blob_client = blob_service_client.get_blob_client(container=container_name, blob=file)
-    
-    with open(local_path, "wb") as f:
-        download_stream = blob_client.download_blob()
-        f.write(download_stream.readall())
-
-
-    
-    
+    container_name = cfg.blob_container_name
+    for file in tqdm(files):
+        local_path = file#os.path.join("../", file)
+        blob_client = blob_service_client.get_blob_client(container=container_name, blob=file)
+        
+        with open(local_path, "wb") as f:
+            download_stream = blob_client.download_blob()
+            f.write(download_stream.readall())
 
 
 # OCR functions ---------------------------------------------------------------
@@ -171,6 +168,17 @@ def image_to_df(file):
     return df
 
 
+def analyze_images(file):
+    
+    # Convert image ocr results to dataframe
+    df = image_to_df(file)
+    
+    # Filter dataframe using regex
+    df_filtered = regex_filter(df)
+    
+    return df_filtered
+
+
 # Regex filter functions ------------------------------------------------------
 
 def regex_filter(df):
@@ -198,13 +206,29 @@ def regex_filter(df):
 
 # geospatial functions ---------------------------------------------------------------
 
-def extract_coordinates(df):
+def parse_polygon(polygon_str):
+    # Use regex to find all coordinates
+    coords = re.findall(r'Point\(x=(\d+\.\d+), y=(\d+\.\d+)\)', polygon_str)
+    # Convert to list of tuples
+    return [(float(x), float(y)) for x, y in coords]
 
+
+def extract_coordinates(df):
+    
     df["polygon"] = df["polygon"].apply(lambda x: [item for sublist in x for item in sublist])
     df["x_min"] = df["polygon"].apply(lambda x: min(x[::2]))
     df["y_min"] = df["polygon"].apply(lambda x: min(x[1::2]))
     df["x_max"] = df["polygon"].apply(lambda x: max(x[::2]))
     df["y_max"] = df["polygon"].apply(lambda x: max(x[1::2]))
+    
+    #df["polygon"] = df["polygon"].apply(parse_polygon)
+
+    # Create bounding box coordinates
+    '''f["x_min"] = df["polygon"].apply(lambda x: min(coord[0] for coord in x))
+    df["y_min"] = df["polygon"].apply(lambda x: min(coord[1] for coord in x))
+    df["x_max"] = df["polygon"].apply(lambda x: max(coord[0] for coord in x))
+    df["y_max"] = df["polygon"].apply(lambda x: max(coord[1] for coord in x))'''
+
     return df
 
 
@@ -227,6 +251,9 @@ def transform_coordinates(df, tiff):
     Returns:
         pandas.DataFrame: DataFrame with new 'x_coord' and 'y_coord' columns containing the transformed coordinates.
     """
+    
+    tiff = rio.open(tiff)
+    
     transform = tiff.transform
     df["x_coord"] = df["center_x"] * transform.a + transform.c
     df["y_coord"] = df["center_y"] * transform.e + transform.f
@@ -234,24 +261,24 @@ def transform_coordinates(df, tiff):
 
 
 def create_shapefile(df, filename):
-
-    data = df[["file","line","line_content", "text","confidence", "x_coord", "y_coord",
+        
+    data = df[["file","transformation", "line","line_content", "text","confidence", "x_coord", "y_coord",
                 "x_min", "y_min", "x_max", "y_max"]]
 
     geometry = [Point(xy) for xy in zip(data["x_coord"], data["y_coord"])]
     gdf = gpd.GeoDataFrame(data, geometry=geometry)
 
-    output_path = os.path.join("../","shapefiles", f"{filename}.shp")
+    output_path = os.path.join(cfg.shp_folder, f"{filename}.shp")
     gdf.to_file(output_path)
     
 
-
-def extract_geospatial_data(df, tiff, filename):
+def extract_geospatial_data(df, tiff):
     
-        df = extract_coordinates(df)
-        df = calculate_centroids(df)
-        df = transform_coordinates(df, tiff)
-        create_shapefile(df, filename)
+    filename = os.path.splitext(os.path.basename(tiff))[0]
+    df = extract_coordinates(df)
+    df = calculate_centroids(df)
+    df = transform_coordinates(df, tiff)
+    create_shapefile(df, filename)
 
 
 # Image processing functions --------------------------------------------------
@@ -276,7 +303,13 @@ def remove_red_colours(file, red_threshold=100, non_red_threshold=200):
     # Convert numpy array back to image
     img = Image.fromarray(img_array)
 
-    return img
+    # save image to file in ../images/red_removed, 
+    # create ../images/red_removed folder if not exists
+    
+    if not os.path.exists(cfg.red_removed_folder):
+        os.mkdir(cfg.red_removed_folder)
+    
+    img.save(os.path.join(cfg.red_removed_folder, os.path.basename(file)))
 
 
 def remove_noise(file, noise_threshold=200):
@@ -299,7 +332,10 @@ def remove_noise(file, noise_threshold=200):
     # Convert numpy array back to image
     img = Image.fromarray(img_array)
 
-    return img
+    if not os.path.exists(cfg.noise_removed_folder):
+        os.mkdir(cfg.noise_removed_folder)
+        
+    img.save(os.path.join(cfg.noise_removed_folder, os.path.basename(file)))
 
 
 def otsu_thresholding(file):
@@ -325,7 +361,10 @@ def otsu_thresholding(file):
     # Convert the numpy array back to a PIL Image
     img_otsu_pil = Image.fromarray(img_otsu)
 
-    return img_otsu_pil
+    if not os.path.exists(cfg.otsu_threshold_folder):
+        os.mkdir(cfg.otsu_threshold_folder)
+        
+    img_otsu_pil.save(os.path.join(cfg.otsu_threshold_folder, os.path.basename(file)))
 
 
 def inverse_otsu_thresholding(file):
@@ -346,8 +385,10 @@ def inverse_otsu_thresholding(file):
     # Convert the thresholded image to a PIL Image
     inv_otsu_img = Image.fromarray(thresh)
     
-    
-    return inv_otsu_img
+    if not os.path.exists(cfg.inverse_otsu_threshold_folder):
+        os.mkdir(cfg.inverse_otsu_threshold_folder)
+        
+    inv_otsu_img.save(os.path.join(cfg.inverse_otsu_threshold_folder, os.path.basename(file)))
 
 
 def remove_background(file, threshold=150, blur_size=15):
@@ -365,4 +406,60 @@ def remove_background(file, threshold=150, blur_size=15):
     img = cv2.cvtColor(result, cv2.COLOR_BGR2RGB)
     img_pil = Image.fromarray(cv2.cvtColor(result, cv2.COLOR_BGR2RGB))
 
-    return img_pil
+    if not os.path.exists(cfg.background_removed_folder):
+        os.mkdir(cfg.background_removed_folder)
+    
+    img_pil.save(os.path.join(cfg.background_removed_folder, os.path.basename(file)))
+
+
+def grayscale(file):
+    img = Image.open(file)
+    img_gray = img.convert('L')
+    
+    if not os.path.exists(cfg.grayscale_folder):
+        os.mkdir(cfg.grayscale_folder)
+        
+    img_gray.save(os.path.join(cfg.grayscale_folder, os.path.basename(file)))
+    
+
+'''
+from PIL import Image, ImageOps, ImageFilter
+import cv2
+import numpy as np
+import matplotlib.pyplot as plt
+
+# Load the image
+file_path = '/mnt/data/DRN_9.tif'
+image = Image.open(file_path)
+
+# Step 1: Convert to grayscale
+gray_image = ImageOps.grayscale(image)
+
+# Step 2: Apply Gaussian blur to reduce noise
+blurred_image = gray_image.filter(ImageFilter.GaussianBlur(radius=1))
+
+# Convert to OpenCV format for further processing
+cv_image = np.array(blurred_image)
+
+# Step 3: Apply adaptive thresholding for binarization
+# Using adaptive Gaussian thresholding for better handling of varying lighting
+thresholded_image = cv2.adaptiveThreshold(cv_image, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, 
+                                          cv2.THRESH_BINARY, 11, 2)
+
+# Step 4: Morphological Transformations - Erosion followed by Dilation (opening) to clean up small noise
+kernel = np.ones((2, 2), np.uint8)
+processed_image = cv2.morphologyEx(thresholded_image, cv2.MORPH_OPEN, kernel)
+
+# Step 5: Display the result
+plt.figure(figsize=(10, 5))
+plt.imshow(processed_image, cmap='gray')
+plt.axis('off')
+plt.title("Transformed Image for Optimal OCR")
+plt.show()
+
+# Save the processed image for further OCR
+processed_image_path = '/mnt/data/processed_DRN_9_for_OCR.png'
+Image.fromarray(processed_image).save(processed_image_path)
+
+processed_image_path
+'''
