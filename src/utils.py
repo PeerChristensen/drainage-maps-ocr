@@ -1,5 +1,6 @@
 import os
 import re
+import logging
 
 import cv2
 import numpy as np
@@ -15,6 +16,15 @@ from azure.ai.formrecognizer import DocumentAnalysisClient
 from azure.storage.blob import BlobServiceClient
 
 import config as cfg
+
+logger=logging.getLogger('azure.core.pipeline.policies.http_logging_policy')
+
+# set logging level warning
+logger.setLevel(logging.WARNING)
+
+# make logging info text blue
+logging.addLevelName(logging.INFO, "\033[1;34m%s\033[1;0m" % logging.getLevelName(logging.INFO))
+
 
 # get_files function ----------------------------------------------------------
 
@@ -77,6 +87,39 @@ def download_imagefile_from_blob(files):
         with open(local_path, "wb") as f:
             download_stream = blob_client.download_blob()
             f.write(download_stream.readall())
+            
+# function to upload data folder to blob storage
+
+def upload_to_blob():
+    
+    """
+    Uploads files from a local folder to an Azure Blob Storage container.
+
+    This function uploads files from a local folder to an Azure Blob Storage container.
+
+    Args:
+        container_name (str): The name of the Azure Blob Storage container.
+        local_folder_path (str): The path to the local folder containing the files to be uploaded.
+        blob_service_client (azure.storage.blob.BlobServiceClient): The Azure Blob Service client.
+
+    Returns:
+        None
+    """
+
+    connection_string = os.environ["BLOB_CONNECTION_STRING"]
+    blob_service_client = BlobServiceClient.from_connection_string(connection_string)
+    container_name = cfg.blob_container_name
+
+    for root, _, files in os.walk(cfg.data_folder):
+        logging.info(f"Uploading files from {root}")
+        for file in files:
+            file_path = os.path.join(root, file)
+            blob_path = os.path.join(cfg.data_folder, os.path.relpath(file_path, cfg.data_folder))
+            blob_client = blob_service_client.get_blob_client(container=container_name, blob=blob_path)
+            
+            with open(file_path, "rb") as data:
+                blob_client.upload_blob(data, overwrite=True)
+    logging.info("Upload complete.")
 
 
 # OCR functions ---------------------------------------------------------------
@@ -260,7 +303,7 @@ def transform_coordinates(df, tiff):
     return df
 
 
-def create_shapefile(df, filename):
+def create_shapefile(df, transformation, filename):
         
     data = df[["file","transformation", "line","line_content", "text","confidence", "x_coord", "y_coord",
                 "x_min", "y_min", "x_max", "y_max"]]
@@ -268,17 +311,23 @@ def create_shapefile(df, filename):
     geometry = [Point(xy) for xy in zip(data["x_coord"], data["y_coord"])]
     gdf = gpd.GeoDataFrame(data, geometry=geometry)
 
-    output_path = os.path.join(cfg.shp_folder, f"{filename}.shp")
-    gdf.to_file(output_path)
+    if not os.path.exists(os.path.join(cfg.shp_folder, "images")):
+        os.mkdir(os.path.join(cfg.shp_folder, "images"))
+    
+    #output_path = os.path.join(cfg.shp_folder, "images", f"{filename}.shp")
+    #gdf.to_file(output_path)
+    
+    return gdf
     
 
-def extract_geospatial_data(df, tiff):
+def extract_geospatial_data(df, transformation, tiff):
     
     filename = os.path.splitext(os.path.basename(tiff))[0]
     df = extract_coordinates(df)
     df = calculate_centroids(df)
     df = transform_coordinates(df, tiff)
-    create_shapefile(df, filename)
+    gdf = create_shapefile(df=df, transformation=transformation, filename=filename)
+    return gdf
 
 
 # Image processing functions --------------------------------------------------

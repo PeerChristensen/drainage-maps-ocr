@@ -25,6 +25,10 @@ def analyze_transformation(transformation, folder):
     image_file_paths = [os.path.join(folder, file) for file in image_files]
     
     for file in tqdm(image_file_paths):
+        
+        # check if the file has already been processed
+        if os.path.exists(os.path.join(cfg.dataframes_folder, transformation, os.path.basename(file).replace('.tif', '.pkl'))):
+            continue
         df = analyze_images(file)
         df['transformation'] = transformation
         df['file'] = os.path.basename(file)

@@ -46,7 +46,10 @@ background_removed:
 analyze_images: normal_images grayscale_images inverse_otsu_images otsu_images analyze_red_removed background_removed
 
 create_merge_shapefiles:
-	python src/create_merge_shapefile.py
+	python src/create_merge_shapefiles.py
 
 analysis_pipeline: analyze_images create_shapefile
+
+upload_to_blob:
+	python src/upload_to_blob.py
 

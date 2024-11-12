@@ -14,3 +14,6 @@ grayscale_folder = 'images\\grayscale'
 # CSV A SHP
 csv_folder = 'data\\csv'
 shp_folder = 'data\\shp'
+
+# data folder
+data_folder = 'data'
