@@ -275,6 +275,21 @@ def extract_coordinates(df):
     return df
 
 
+def Add_edge_columns(df, threshold):
+
+    df["is_edge_x_max"] = df["center_x"] > (df["center_x"].max() - threshold)
+    df["is_edge_x_min"] = df["center_x"] < (df["center_x"].min() + threshold)
+    df["is_edge_y_max"] = df["center_y"] > (df["center_y"].max() - threshold)
+    df["is_edge_y_min"] = df["center_y"] < (df["center_y"].min() + threshold)
+
+    df["is_edge"] = df["is_edge_x_max"] | df["is_edge_x_min"] | df["is_edge_y_max"] | df["is_edge_y_min"]
+    
+    #remove edge columns
+    df = df.drop(columns=["is_edge_x_max", "is_edge_x_min", "is_edge_y_max", "is_edge_y_min"])
+    
+    return df
+
+
 def calculate_centroids(df):
 
     df["center_x"] = (df["x_min"] + df["x_max"]) / 2
@@ -306,7 +321,7 @@ def transform_coordinates(df, tiff):
 def create_shapefile(df, transformation, filename):
         
     data = df[["file","transformation", "line","line_content", "text","confidence", "x_coord", "y_coord",
-                "x_min", "y_min", "x_max", "y_max"]]
+                "x_min", "y_min", "x_max", "y_max", "is_edge"]]
 
     geometry = [Point(xy) for xy in zip(data["x_coord"], data["y_coord"])]
     gdf = gpd.GeoDataFrame(data, geometry=geometry)
@@ -325,6 +340,7 @@ def extract_geospatial_data(df, transformation, tiff):
     filename = os.path.splitext(os.path.basename(tiff))[0]
     df = extract_coordinates(df)
     df = calculate_centroids(df)
+    df = Add_edge_columns(df, threshold=110)
     df = transform_coordinates(df, tiff)
     gdf = create_shapefile(df=df, transformation=transformation, filename=filename)
     return gdf
