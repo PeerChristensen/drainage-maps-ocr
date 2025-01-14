@@ -13,4 +13,10 @@ data/
 *.shp
 *.shx
 *.tif
+<<<<<<< HEAD
 *.ghx
+=======
+*.ghx
+
+*old_images
+>>>>>>> origin/main
