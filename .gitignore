@@ -4,7 +4,7 @@ data/
 *.csv
 .ipynb_checkpoints/
 .Rproj.user
-
+.Rhistory
 
 
 *.cpg
@@ -13,10 +13,4 @@ data/
 *.shp
 *.shx
 *.tif
-<<<<<<< HEAD
 *.ghx
-=======
-*.ghx
-
-*old_images
->>>>>>> origin/main
