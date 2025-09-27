@@ -3,12 +3,12 @@
 ## Getting started
 
 1. Create and activate a conda environment using `environment.yml` before running the notebooks.
-2. Create a `.env` file with the following variables.
+2. Provision an Azure Document Intelligence resource and deploy a model (`prebuilt_read`)
+3. Create a `.env` file with the following variables.
     - FORM_RECOGNIZER_ENDPOINT 
     - FORM_RECOGNIZER_KEY
     - BLOB_CONNECTION_STRING
 
-These are needed to access and use the **drainagemaps-docintel** (document intelligence) and **pladsdevsa** (storage account) are found in the Azure portal within the **pla-datascience-dev-rg** resource group.
 
 ## Notebooks
 
